@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JobPortal — Visual UI for Spring Boot REST API</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Navigation -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <div class="brand">
+        <span class="brand-logo">JP</span>
+        <div>
+          <div class="brand-title">JobPortal</div>
+          <div class="brand-subtitle">Spring Boot REST API UI</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Main navigation">
+        <button class="tab-btn active" data-tab="jobs">Browse Jobs</button>
+        <button class="tab-btn hidden" data-tab="applications" id="tab-applications">My Applications</button>
+        <button class="tab-btn hidden" data-tab="recruiter" id="tab-recruiter">Recruiter Studio</button>
+        <button class="tab-btn hidden" data-tab="admin" id="tab-admin">Admin Console</button>
+      </nav>
+
+      <div class="nav-actions">
+        <button class="btn btn-ghost btn-sm" id="toggle-inspector-btn" title="Watch live API calls">
+          API Log (<span id="log-count">0</span>)
+        </button>
+        <div id="user-badge" class="user-badge hidden"></div>
+        <button class="btn btn-primary btn-sm" id="open-auth-btn">Login / Register</button>
+        <button class="btn btn-outline btn-sm hidden" id="logout-btn">Logout</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Main Content -->
+  <main class="container main-content">
+    <!-- Quick Role Guide Banner -->
+    <section class="guide-banner" id="guide-banner">
+      <div>
+        <strong>How to explore this app:</strong>
+        <span>1) Browse public jobs below. 2) Register as a <b>Candidate</b> or <b>Recruiter</b>, or login as <b>Admin</b> (<code>admin@jobportal.com</code> / <code>Admin@123</code>). 3) Open <b>API Log</b> (top right) to see every REST call.</span>
+      </div>
+      <button class="icon-btn" id="dismiss-guide-btn" aria-label="Dismiss guide">&times;</button>
+    </section>
+
+    <!-- TAB 1: BROWSE JOBS (Public + Candidate Apply + Admin Delete) -->
+    <section id="view-jobs" class="view active">
+      <div class="card search-card">
+        <form id="search-form" class="search-grid">
+          <div class="field">
+            <label for="search-keyword">Keyword</label>
+            <input id="search-keyword" type="text" placeholder="Java, React, Backend..." />
+          </div>
+          <div class="field">
+            <label for="search-location">Location</label>
+            <input id="search-location" type="text" placeholder="Bengaluru, Remote..." />
+          </div>
+          <div class="field">
+            <label for="search-salary">Min Salary</label>
+            <input id="search-salary" type="number" min="0" step="10000" placeholder="500000" />
+          </div>
+          <div class="field">
+            <label for="search-sort">Sort By</label>
+            <select id="search-sort">
+              <option value="createdAt,desc">Newest First</option>
+              <option value="salary,desc">Highest Salary</option>
+              <option value="salary,asc">Lowest Salary</option>
+              <option value="title,asc">Title (A-Z)</option>
+            </select>
+          </div>
+          <div class="search-actions">
+            <button type="submit" class="btn btn-primary">Search</button>
+            <button type="button" class="btn btn-outline" id="reset-search-btn">Reset</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="section-header">
+        <h2>Open Positions <span id="jobs-total" class="muted"></span></h2>
+        <span class="endpoint-pill">GET /api/jobs</span>
+      </div>
+
+      <div id="jobs-list" class="jobs-grid"></div>
+
+      <div class="pagination" id="jobs-pagination">
+        <button class="btn btn-outline btn-sm" id="prev-page-btn" disabled>Previous</button>
+        <span id="page-info" class="muted">Page 1 of 1</span>
+        <button class="btn btn-outline btn-sm" id="next-page-btn" disabled>Next</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: MY APPLICATIONS (Candidate) -->
+    <section id="view-applications" class="view hidden">
+      <div class="section-header">
+        <h2>My Applications</h2>
+        <div>
+          <span class="endpoint-pill">GET /api/applications/my</span>
+          <button class="btn btn-outline btn-sm" id="refresh-my-apps-btn">Refresh</button>
+        </div>
+      </div>
+      <div id="my-applications-list" class="stack"></div>
+    </section>
+
+    <!-- TAB 3: RECRUITER STUDIO (Recruiter) -->
+    <section id="view-recruiter" class="view hidden">
+      <div id="recruiter-approval-alert" class="alert alert-warning hidden">
+        <strong>Pending Admin Approval:</strong> Your recruiter account is not approved yet.
+        Login as Admin in the Admin Console to approve your account before posting jobs.
+      </div>
+
+      <div class="two-col">
+        <!-- Post / Edit Job Form -->
+        <div class="card">
+          <div class="card-header">
+            <h3 id="job-form-title">Post a New Job</h3>
+            <span class="endpoint-pill" id="job-form-endpoint">POST /api/jobs</span>
+          </div>
+          <form id="job-form" class="stack">
+            <input type="hidden" id="edit-job-id" />
+            <div class="field">
+              <label for="job-title">Title *</label>
+              <input id="job-title" required placeholder="Java Backend Developer" />
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="job-company">Company *</label>
+                <input id="job-company" required placeholder="Acme Corp" />
+              </div>
+              <div class="field">
+                <label for="job-location">Location *</label>
+                <input id="job-location" required placeholder="Bengaluru" />
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="job-salary">Salary (Annual)</label>
+                <input id="job-salary" type="number" min="0" step="1000" placeholder="600000" />
+              </div>
+              <div class="field">
+                <label for="job-skills">Skills (comma-separated)</label>
+                <input id="job-skills" placeholder="Java, Spring Boot, MySQL" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="job-description">Description *</label>
+              <textarea id="job-description" rows="4" required placeholder="Describe the role, responsibilities, and requirements..."></textarea>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" id="job-submit-btn">Post Job</button>
+              <button type="button" class="btn btn-outline hidden" id="cancel-edit-btn">Cancel Edit</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- My Posted Jobs -->
+        <div>
+          <div class="section-header">
+            <h3>My Posted Jobs</h3>
+            <div>
+              <span class="endpoint-pill">GET /api/recruiter/jobs</span>
+              <button class="btn btn-outline btn-sm" id="refresh-recruiter-jobs-btn">Refresh</button>
+            </div>
+          </div>
+          <div id="recruiter-jobs-list" class="stack"></div>
+        </div>
+      </div>
+
+      <!-- Applicants Drawer / Section -->
+      <div id="applicants-panel" class="card hidden" style="margin-top: 1.5rem;">
+        <div class="card-header">
+          <div>
+            <h3>Applicants for: <span id="applicants-job-title"></span></h3>
+            <span class="endpoint-pill" id="applicants-endpoint">GET /api/recruiter/jobs/{id}/applications</span>
+          </div>
+          <button class="btn btn-outline btn-sm" id="close-applicants-btn">Close</button>
+        </div>
+        <div id="applicants-list" class="stack"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: ADMIN CONSOLE (Admin) -->
+    <section id="view-admin" class="view hidden">
+      <div class="section-header">
+        <h2>Platform Overview</h2>
+        <div>
+          <span class="endpoint-pill">GET /api/admin/stats</span>
+          <button class="btn btn-outline btn-sm" id="refresh-admin-btn">Refresh</button>
+        </div>
+      </div>
+
+      <div id="admin-stats-grid" class="stats-grid"></div>
+
+      <div class="card" style="margin-top: 1.5rem;">
+        <div class="card-header">
+          <h3>Pending Recruiter Approvals</h3>
+          <span class="endpoint-pill">GET /api/admin/recruiters/pending</span>
+        </div>
+        <div id="pending-recruiters-list" class="stack"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Job Detail + Apply Modal -->
+  <div id="job-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="job-modal"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="modal-job-title">Job Title</h3>
+          <p id="modal-job-meta" class="muted"></p>
+        </div>
+        <button class="icon-btn" data-close="job-modal">&times;</button>
+      </div>
+      <div class="modal-body stack">
+        <div id="modal-job-skills" class="skills-row"></div>
+        <p id="modal-job-description" class="job-desc"></p>
+        <div class="muted small">Posted by: <span id="modal-job-poster"></span></div>
+
+        <!-- Candidate Apply Form -->
+        <div id="apply-section" class="apply-box hidden">
+          <h4>Apply for this Job <span class="endpoint-pill">POST /api/jobs/{id}/apply</span></h4>
+          <form id="apply-form" class="stack">
+            <div class="field">
+              <label for="resume-file">Upload Resume (PDF only, max 5MB)</label>
+              <input id="resume-file" type="file" accept="application/pdf,.pdf" required />
+            </div>
+            <button type="submit" class="btn btn-primary">Submit Application</button>
+          </form>
+        </div>
+
+        <div id="apply-guest-hint" class="alert alert-info hidden">
+          Login as a <b>Candidate</b> to apply with a PDF resume.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auth Modal (Login / Register) -->
+  <div id="auth-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="auth-modal"></div>
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <div class="auth-tabs">
+          <button class="auth-tab active" data-auth-mode="login">Login</button>
+          <button class="auth-tab" data-auth-mode="register">Register</button>
+        </div>
+        <button class="icon-btn" data-close="auth-modal">&times;</button>
+      </div>
+
+      <!-- Login Form -->
+      <form id="login-form" class="modal-body stack">
+        <div class="field">
+          <label for="login-email">Email</label>
+          <input id="login-email" type="email" required placeholder="you@example.com" />
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <input id="login-password" type="password" required placeholder="••••••" />
+        </div>
+        <button type="submit" class="btn btn-primary">Login</button>
+        <div class="quick-login">
+          <span class="muted small">Quick fill default Admin:</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="fill-admin-btn">
+            Fill Admin Credentials
+          </button>
+        </div>
+      </form>
+
+      <!-- Register Form -->
+      <form id="register-form" class="modal-body stack hidden">
+        <div class="field">
+          <label for="reg-name">Full Name</label>
+          <input id="reg-name" required placeholder="Arun Kumar" />
+        </div>
+        <div class="field">
+          <label for="reg-email">Email</label>
+          <input id="reg-email" type="email" required placeholder="arun@example.com" />
+        </div>
+        <div class="field">
+          <label for="reg-password">Password (min 6 chars)</label>
+          <input id="reg-password" type="password" minlength="6" required placeholder="secret123" />
+        </div>
+        <div class="field">
+          <label for="reg-role">Role</label>
+          <select id="reg-role">
+            <option value="CANDIDATE">CANDIDATE — Search &amp; apply for jobs</option>
+            <option value="RECRUITER">RECRUITER — Post jobs &amp; review applicants</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary">Create Account</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Live API Inspector Drawer -->
+  <aside id="api-inspector" class="inspector hidden" aria-label="API Inspector">
+    <div class="inspector-header">
+      <div>
+        <strong>Live API Log</strong>
+        <span class="muted small">Every request sent to your Spring Boot backend</span>
+      </div>
+      <div>
+        <button class="btn btn-ghost btn-sm" id="clear-logs-btn">Clear</button>
+        <button class="icon-btn" id="close-inspector-btn">&times;</button>
+      </div>
+    </div>
+    <div id="inspector-logs" class="inspector-logs">
+      <div class="muted small" style="padding: 1rem;">No API calls yet. Click around to see requests and responses!</div>
+    </div>
+  </aside>
+
+  <script src="app.js"></script>
+</body>
+</html>
